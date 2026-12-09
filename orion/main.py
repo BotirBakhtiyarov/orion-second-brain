@@ -213,6 +213,9 @@ def parse_args(argv):
     elif argv and argv[0] == "telegram":
         command = "telegram"
         argv = []
+    elif argv and argv[0] == "doctor":
+        command = "doctor"
+        argv = argv[1:]
 
     parser = argparse.ArgumentParser(
         prog="orion",
@@ -968,6 +971,45 @@ def run_schedule_command(args):
     console.print(f"[yellow]{i18n.t('schedule_unknown_action', action=action)}[/yellow]")
 
 
+def run_doctor_command(args):
+    """``orion doctor`` — diagnose the local environment and configuration."""
+    from rich.markup import escape
+
+    from orion.doctor import run_checks
+
+    try:
+        config = load_config(
+            {"model": args.model, "vault": args.vault, "workspace": args.workspace}
+        )
+    except ValueError:
+        config = None
+
+    results = run_checks(config)
+
+    console.print()
+    console.print("[bold cyan]ORION Environment Doctor[/bold cyan]")
+    console.print()
+
+    failures = 0
+    for name, passed, details in results:
+        icon = "✅" if passed else "⚠️"
+        style = "green" if passed else "yellow"
+        console.print(f"{icon} [{style}]{name}:[/{style}] {escape(details)}", highlight=False)
+        if not passed:
+            failures += 1
+
+    console.print()
+    if failures == 0:
+        console.print("[bold green]All checks passed.[/bold green]")
+        return
+
+    noun = "check" if failures == 1 else "checks"
+    console.print(
+        f"[bold yellow]{failures} {noun} failed. Please fix the issues above.[/bold yellow]"
+    )
+    raise SystemExit(1)
+
+
 def run_telegram(config, client, registry, session):
     """`orion telegram` — serve the agent over Telegram (long polling)."""
     from orion import telegram
@@ -1120,6 +1162,10 @@ def main(argv=None):
 
     if args.command == "schedule":
         run_schedule_command(args)
+        return
+
+    if args.command == "doctor":
+        run_doctor_command(args)
         return
 
     try:
